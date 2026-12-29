@@ -299,6 +299,7 @@ func draw(dt: float) -> void:
 			for i in 2: var c2: Vector3 = back * (global_transform * (P[0] + Q[0] * ((gown[i] as Vector3) - rest_p[0]))); var h2: float = -fl[i] * .5; m.set_shader_parameter(["flap_f", "flap_b"][i], Vector4(ax2.x * sin(h2), ax2.y * sin(h2), ax2.z * sin(h2), cos(h2))); m.set_shader_parameter(["flap_fp", "flap_bp"][i], c2)
 		for i in 6: m.set_shader_parameter(ZONE[i][0], l * so[i])
 		m.set_shader_parameter("ripple", l.x.length() * rip * .014); m.set_shader_parameter("ripple_t", rip_t)
+func palm(s: int) -> Vector3: var h := 9 + s * 4; return global_transform.basis.orthonormalized() * (Q[h] * ((rest_p[h] - rest_p[h - 1]).normalized() * .085)) # from the wrist to the middle of the hand
 func at(j: int) -> Vector3: return global_transform * P[j]
 
 # ------------------------------------------------------------ soft parts

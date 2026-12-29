@@ -17,3 +17,5 @@ Open `project.godot` in Godot 4.6 and press F5. The first open takes a few minut
 | Grab | E | LB |
 | Block | H | RB |
 | Player cards and moves | M | Start |
+| Music on or off | N | |
+| Volume | - and = | |

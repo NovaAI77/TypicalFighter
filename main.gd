@@ -30,6 +30,7 @@ func _ready() -> void:
 	cam.fov = 34; add_child(cam); cam.current = true; add_child(ui); _hud()
 	bones.mesh = ImmediateMesh.new(); var bm := StandardMaterial3D.new(); bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; bm.vertex_color_use_as_albedo = true; bm.no_depth_test = true; bones.material_override = bm; add_child(bones)
 	if args.has("seed"): seed(int(args.seed))
+	_sound()
 	Input.joy_connection_changed.connect(func(_a, _b): _help())
 	_people()
 var plain: Array[Node3D] = []; var room: Array[Node3D] = []; var in_room := true
@@ -41,7 +42,7 @@ func _stage() -> void:
 var pick := [0, 2]; var was_pair := -1; var fl_m: ShaderMaterial; var bk_m: ShaderMaterial; var sheet: ColorRect
 const CAST := [0, 2, 3, 4, 5, 6, 7]
 func choose(side: int, who: int) -> void: pick[side] = who; if pick[0] == 0 and pick[1] == 0: pick[1] = 1
-func step_pick(side: int) -> void: choose(side, CAST[(CAST.find(pick[side] if pick[side] != 1 else 0) + 1) % CAST.size()]); _people(); _help()
+func step_pick(side: int) -> void: snd("tick"); choose(side, CAST[(CAST.find(pick[side] if pick[side] != 1 else 0) + 1) % CAST.size()]); _people(); _help()
 func _people() -> void:
 	if pair != was_pair: was_pair = pair; pick = PAIRS[pair].duplicate()
 	for x in f: x.queue_free()
@@ -63,16 +64,16 @@ func _round() -> void:
 	shots = []; fin = [null, null]
 	for i in 2: f[i].reset(i); ghost[i] = 100.0; f[i].cpu = i == 1 and mode == 0 or args.has("demo"); f[i].dummy = i == 1 and mode == 1
 	big.offset_top = 0; big.offset_bottom = -260; phase = "ready"; pt = 0; time = 60; live = false; slow = 1; slow_t = 0; say("ROUND %d" % round_n if mode != 1 else "TRAINING")
-func say(s: String) -> void: big.text = s; big.modulate = Color.WHITE; big.modulate.a = 1.0; big.scale = Vector2.ONE * 1.5
+func say(s: String) -> void: speak(s); big.text = s; big.modulate = Color.WHITE; big.modulate.a = 1.0; big.scale = Vector2.ONE * 1.5
 var kick := 0.0; var tilt := 0.0; var bars := 0.0
 func freeze(s: float) -> void:
 	stop = maxf(stop, s); if s > .09: kick = maxf(kick, clampf((s - .06) * 5.5, 0, 1)); tilt = [-1.0, 1.0].pick_random()
 var fin := [null, null]; var force_fin := false
 func can_finish(by: Fighter) -> bool: return by.D.has("finish") and phase == "fight" and (force_fin or (mode != 1 and wins[f.find(by)] == 1))
-func finish(by: Fighter, who: Fighter) -> void: fin = [by, who]; force_fin = false; phase = "finish"; pt = 0; big.offset_top = 560; big.offset_bottom = 0; say("%s %s!" % [by.D.call, "HER" if who.D.has("her") else "HIM"]); big.modulate = Color("#ff4a2e"); slow = .3; slow_t = .5; by.wait = 0
+func finish(by: Fighter, who: Fighter) -> void: fin = [by, who]; force_fin = false; phase = "finish"; pt = 0; snd("rise", 0, -2, 1, 0); snd("heavy", who.position.x); big.offset_top = 560; big.offset_bottom = 0; say("%s %s!" % [by.D.call, "HER" if who.D.has("her") else "HIM"]); big.modulate = Color("#ff4a2e"); slow = .3; slow_t = .5; by.wait = 0
 func ko(by: Fighter, who: Fighter) -> void:
 	if phase != "fight" and phase != "finish": return
-	big.offset_top = 0; big.offset_bottom = -260; phase = "over"; pt = 0; live = false; slow = .28; slow_t = .9; say("K.O.!"); if mode != 1: wins[f.find(by)] += 1
+	big.offset_top = 0; big.offset_bottom = -260; phase = "over"; pt = 0; live = false; slow = .28; slow_t = .9; snd("ko", who.position.x, 1, 1, .02); later(.55, "bell", 0, -5); say("K.O.!"); if mode != 1: wins[f.find(by)] += 1
 
 func _physics_process(dt: float) -> void:
 	var pads := Input.get_connected_joypads(); f[0].pad.joy = pads[0] if pads.size() > 0 else -1; f[1].pad.joy = pads[1] if pads.size() > 1 else -1
@@ -86,9 +87,9 @@ func _physics_process(dt: float) -> void:
 					if not x.fours(): continue
 					if pt < .03: x.position.x = -x.face * 3.5
 					var was := x.intro; x.intro = 1 if absf(x.position.x) > 1.55 and pt < 1.9 else 2 if pt < 3.0 else 0
-					if was == 1 and x.intro == 2: fx_word("AWOOOOO!", x.position + Vector3(x.face * .4, 1.75, .2), Color("#d9a6ff"))
+					if was == 1 and x.intro == 2: snd("howl", x.position.x, -1); fx_word("AWOOOOO!", x.position + Vector3(x.face * .4, 1.75, .2), Color("#d9a6ff"))
 					if x.intro == 2 and fmod(pt, .26) < dt: fx_wave(x.rig.at(5) + Vector3(x.face * .35, .15, .2), x.face, Color("#c58bff"), .7)
-			if pt > (3.1 if act else .9 if mode != 1 else .4): phase = "fight"; pt = 0; live = true; say("FIGHT!")
+			if pt > (3.1 if act else .9 if mode != 1 else .4): phase = "fight"; pt = 0; live = true; snd("bell", 0, -4, 1, 0); say("FIGHT!")
 		"fight":
 			if mode != 1:
 				time -= dt
@@ -124,6 +125,7 @@ func _process(dt: float) -> void:
 	if cam.attributes: (cam.attributes as CameraAttributesPractical).dof_blur_far_distance = cz + 1.7
 	var pm := sheet.material as ShaderMaterial; pm.set_shader_parameter("kick", kick); pm.set_shader_parameter("drawn", float(drawn)); pm.set_shader_parameter("low", 1.0 if mode != 1 and phase == "fight" and f[0].hp < 22 else 0.0)
 	cam.position = Vector3(cx, cy + .22, cz) + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake; cam.look_at(Vector3(cam.position.x, cam.position.y - .28, 0)); cam.rotate_object_local(Vector3(0, 0, 1), tilt * kick * .022)
+	if args.has("hand"): var hp_ := f[0].rig.at(13) + Vector3(.10, .03, 0); cam.fov = 30; cam.position = hp_ + Vector3(0, .05, 1.3); cam.look_at(hp_)
 	if args.has("close"): cam.position = Vector3(cx, 1.05, float(args.close)); cam.look_at(Vector3(cx, .95, 0))
 	big.scale = big.scale.lerp(Vector2.ONE, 1 - exp(-14 * dt)); if pt > .8 and phase == "fight" or phase == "finish" and pt > 1.8 or (phase == "ready" and mode == 1 and pt > .3): big.modulate.a = move_toward(big.modulate.a, 0, dt * 4)
 	for i in 2: ghost[i] = move_toward(ghost[i], f[i].hp, dt * 45) if f[i].combo_t > .0 and f[1 - i].combo_t > .5 or ghost[i] < f[i].hp else ghost[i]
@@ -142,6 +144,8 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		KEY_TAB: mode = (mode + 1) % 3; wins = [0, 0]; round_n = 1; _round(); _help()
 		KEY_C: if f[0].st == "stand": f[0].go("win")
 		KEY_M: _cards()
+		KEY_N: music_on = not music_on; song.stream_paused = not music_on
+		KEY_MINUS, KEY_EQUAL: AudioServer.set_bus_volume_db(0, clampf(AudioServer.get_bus_volume_db(0) + (3.0 if ev.physical_keycode == KEY_EQUAL else -3.0), -36, 6))
 		KEY_F1: help.visible = not help.visible
 		KEY_F2: step_pick(0)
 		KEY_F8: step_pick(1)
@@ -157,6 +161,40 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		KEY_F6: drawn = not drawn; _look()
 		KEY_F11: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
 
+# ------------------------------------------------------------ sound
+var desk: Array[AudioStreamPlayer3D] = []; var heard := {}; var lastly := {}; var song := AudioStreamPlayer.new(); var hum := AudioStreamPlayer.new(); var talk: Array[AudioStreamPlayer] = []; var said_i := 0; var music_on := true
+func _sound() -> void:
+	for b in ["Music", "Fx", "Voice"]:
+		if AudioServer.get_bus_index(b) < 0: AudioServer.add_bus(); AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
+	if AudioServer.get_bus_effect_count(0) == 0:
+		var li := AudioEffectHardLimiter.new(); li.ceiling_db = -.6; AudioServer.add_bus_effect(0, li)
+		var du := AudioEffectCompressor.new(); du.sidechain = &"Voice"; du.threshold = -26; du.ratio = 5; du.release_ms = 320; AudioServer.add_bus_effect(AudioServer.get_bus_index("Music"), du)
+	for i in 22: var p := AudioStreamPlayer3D.new(); p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED; p.panning_strength = .55; p.bus = "Fx"; p.max_db = 6; add_child(p); desk.append(p)
+	for i in 3: var p := AudioStreamPlayer.new(); p.bus = "Voice"; add_child(p); talk.append(p)
+	for q in [[song, "music", -13.0], [hum, "basement", -19.0]]: var st: AudioStreamOggVorbis = load("res://snd/%s.ogg" % q[1]); st.loop = true; q[0].stream = st; q[0].volume_db = q[2]; q[0].bus = "Music"; add_child(q[0]); q[0].play()
+func _find(n: String) -> Array: # punch -> punch0, punch1, punch2 ...
+	if not heard.has(n):
+		var l := []; if ResourceLoader.exists("res://snd/%s.ogg" % n): l.append(load("res://snd/%s.ogg" % n))
+		for i in 6: if ResourceLoader.exists("res://snd/%s%d.ogg" % [n, i]): l.append(load("res://snd/%s%d.ogg" % [n, i]))
+		heard[n] = l
+	return heard[n]
+func snd(n: String, x := 0.0, db := 0.0, pitch := 1.0, loose := .06) -> void:
+	var l := _find(n); var now := Time.get_ticks_msec(); if l.is_empty() or now - int(lastly.get(n, -999)) < 45: return
+	lastly[n] = now; var best := desk[0]
+	for p in desk: if not p.playing: best = p; break
+	best.stream = l.pick_random(); best.position = Vector3(x, 1.2, 0); best.volume_db = db + randf_range(-1.0, .6); best.pitch_scale = pitch * randf_range(1.0 - loose, 1.0 + loose); best.play()
+func later(s: float, n: String, x := 0.0, db := 0.0, pitch := 1.0) -> void: get_tree().create_timer(s).timeout.connect(func(): snd(n, x, db, pitch))
+## Voices: a file in snd/voice named after the words on the screen is spoken when they appear. "BAN HIM!" -> ban_him   (.ogg, .mp3 or .wav)
+static func slug(s: String) -> String:
+	var o := ""; for c in s.to_lower(): o += c if c in "abcdefghijklmnopqrstuvwxyz0123456789" else "" if c == "'" else "_"
+	while o.contains("__"): o = o.replace("__", "_")
+	return o.trim_prefix("_").trim_suffix("_")
+func speak(s: String) -> bool:
+	var k := "v:" + slug(s)
+	if not heard.has(k):
+		heard[k] = []; for e in ["ogg", "mp3", "wav"]: var f_ := "res://snd/voice/%s.%s" % [slug(s), e]; if ResourceLoader.exists(f_): heard[k].append(load(f_))
+	if heard[k].is_empty(): return false
+	said_i = (said_i + 1) % talk.size(); talk[said_i].stream = heard[k][0]; talk[said_i].play(); return true
 # ------------------------------------------------------------ little effects
 func fx_hit(p: Vector3, size: float, c: Color) -> void:
 	for k in 2:
@@ -170,8 +208,9 @@ func fx_ring(p: Vector3, r: float) -> void:
 	var m := MeshInstance3D.new(); var k := TorusMesh.new(); k.inner_radius = .86; k.outer_radius = 1.0; k.rings = 40; m.mesh = k; var q := StandardMaterial3D.new(); q.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; q.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; q.albedo_color = Color(1, .85, .55, .9); m.material_override = q; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m); m.position = p + Vector3(0, .05, 0); m.scale = Vector3.ONE * .05
 	var tw := create_tween().set_parallel(); tw.tween_property(m, "scale", Vector3(r, .25 * r, r), .32).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC); tw.tween_property(q, "albedo_color:a", 0.0, .32); tw.chain().tween_callback(m.queue_free)
 var tag := ["", ""]; var tag_t := [9.0, 9.0]
-func move_tag(x: Fighter, s: String) -> void: var i := f.find(x); if i >= 0: tag[i] = s; tag_t[i] = 0.0
+func move_tag(x: Fighter, s: String) -> void: var i := f.find(x); if i >= 0: tag[i] = s; tag_t[i] = 0.0; speak(s)
 func fx_word(s: String, p: Vector3, c: Color) -> void:
+	speak(s)
 	var l := Label3D.new(); l.text = s; l.font = load("res://assets/shout.ttf"); l.font_size = 96; l.pixel_size = .0021; l.outline_size = 30; l.modulate = c; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; add_child(l); l.position = p; fx.append([l, Vector3(0, .5, 0), .9, .9, 0.0, Vector3.ONE])
 ## things that get thrown, badly
 var shots := []
@@ -196,6 +235,7 @@ func fx_wave(p: Vector3, dir: int, c: Color, size: float) -> void:
 	var m := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(4.4, 3.0) * size; m.mesh = q; var k := ShaderMaterial.new(); k.shader = load("res://shaders/wave.gdshader"); k.set_shader_parameter("col", c); m.material_override = k; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m); m.position = p + Vector3(dir * 2.2 * size, 0, .2); m.scale.x = 1.0 if dir > 0 else -1.0
 	var tw := create_tween(); tw.tween_method(func(v: float): k.set_shader_parameter("t", v), 0.0, 1.0, .42); tw.tween_callback(m.queue_free)
 func fx_shot(p: Vector3, dir: int, far: float) -> void:
+	snd("gun", p.x, 2.0, 1, .03); later(.42, "casing", p.x, -6)
 	fx_hit(p + Vector3(dir * .10, 0, .15), .85, Color("#ffd23e")); shake = maxf(shake, .11); kick = maxf(kick, .5)
 	var m := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(1, 1, 1); m.mesh = b; var k := StandardMaterial3D.new(); k.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; k.albedo_color = Color(2.4, 2.0, 1.1, 1); k.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.material_override = k; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m); m.position = p + Vector3(dir * far * .5, 0, .12); m.scale = Vector3(far, .035, .02)
 	var tw := create_tween(); tw.tween_property(m, "scale:y", .004, .12); tw.parallel().tween_property(k, "albedo_color:a", 0.0, .12); tw.tween_callback(m.queue_free)
@@ -204,15 +244,17 @@ func fx_shot(p: Vector3, dir: int, far: float) -> void:
 	var c := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = .014; cy.bottom_radius = .016; cy.height = .06; c.mesh = cy; var ck := StandardMaterial3D.new(); ck.albedo_color = Color("#e0a83c"); ck.metallic = .8; ck.roughness = .3; c.material_override = ck; add_child(c); c.scale = Vector3.ONE * 1.4; c.position = p + Vector3(-dir * .24, .06, .12); rubble.append([c, Vector3(-dir * randf_range(1.0, 2.0), randf_range(2.6, 3.6), randf_range(.4, 1.0)), Vector3(9, 4, 14), 1.6, 1.4])
 func _light(x: float, wide: float, c: Color) -> Array: # a shaft from above
 	var m := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(wide, 8.0); m.mesh = q; var k := ShaderMaterial.new(); k.shader = load("res://shaders/holy.gdshader"); k.set_shader_parameter("col", c); k.set_shader_parameter("amount", 0.0); m.material_override = k; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m); m.position = Vector3(x, 4.0, .45); return [m, k]
-func _smite(by: Fighter) -> void: # marks the spot, then the bolt: move and it misses
+func _smite(by: Fighter) -> void: snd("charge", by.foe.center(), -4); _smite2(by)
+func _smite2(by: Fighter) -> void: # marks the spot, then the bolt: move and it misses
 	var e := by.foe; var x := e.center(); var s := _light(x, 1.3, Color("#ffe9a0")); var tw := create_tween(); tw.tween_property(s[1], "shader_parameter/amount", .55, .30); fx_ring(Vector3(x, 0, 0), .8)
 	tw.tween_callback(func():
-		s[1].set_shader_parameter("bolt", 1.0); s[1].set_shader_parameter("amount", 1.0); s[1].set_shader_parameter("seed", randf() * 50.0); shake = maxf(shake, .16); fx_crack(Vector3(x, 0, 0), 1.3, Color("#ffe27a")); fx_rubble(Vector3(x, 0, .2), Color("#6b7486"), 1.1); fx_dust(Vector3(x, 0, .1), 1.4)
+		snd("thunder", x, 2.0); s[1].set_shader_parameter("bolt", 1.0); s[1].set_shader_parameter("amount", 1.0); s[1].set_shader_parameter("seed", randf() * 50.0); shake = maxf(shake, .16); fx_crack(Vector3(x, 0, 0), 1.3, Color("#ffe27a")); fx_rubble(Vector3(x, 0, .2), Color("#6b7486"), 1.1); fx_dust(Vector3(x, 0, .1), 1.4)
 		if live and absf(e.center() - x) < .55 and e.safe <= 0 and not e.st in ["held", "daze", "rise", "flat"] and not (e.st == "limp" and e.juggle >= 4): e.take(by, {"dmg": 15, "push": 1.5, "up": 6.2, "type": "launch", "stun": .5, "stop": .18, "limb": "sky", "shot": true, "air": true}, Vector3(x, 1.4, .35)))
 	tw.tween_interval(.14); tw.tween_property(s[1], "shader_parameter/amount", 0.0, .22); tw.tween_callback(s[0].queue_free)
 ## now there are two of them
 func _convert(by: Fighter, who: Fighter) -> void:
 	if phase != "finish": return
+	snd("pop", who.position.x, 3, .7); snd("fur", who.position.x, 2); snd("heavy", who.position.x); later(.95, "howl", who.position.x); later(1.75, "howl2", by.position.x, -1)
 	fx_hit(who.rig.at(5) + Vector3(0, 0, .4), 1.8, Color("#c58bff")); freeze(.2); shake = .16; if by.masked: by.wear(false)
 	who.rig.limp = false; who.rig.snap(who.want("STAND")); who.rig.draw(.016); who.wear(true); who.go("flat"); _done(by, who, "ONE OF US", Color("#c58bff")); big.modulate.a = 0; var x0 := who.position.x
 	for i in 16: puff(who.rig.at(5) + Vector3(randf_range(-.3, .3), randf_range(-.3, .4), .3), Vector3(randf_range(-2, 2), randf_range(-.4, 2), 0), randf_range(.05, .14), Color("#8b8f9c").lerp(Color.WHITE, randf() * .6), randf_range(.5, 1.0), .5)
@@ -223,7 +265,7 @@ func _convert(by: Fighter, who: Fighter) -> void:
 func _rapture(by: Fighter, who: Fighter) -> void:
 	if phase != "finish": return
 	var p := who.position; fx_shot(by.muzzle(), by.face, absf(p.x - by.muzzle().x)); fx_hit(Vector3(p.x, 1.35, .5), 1.7, Color("#ffd23e")); freeze(.2); who.rig.limp = false; who.rig.snap(who.want("HI")); who.rig.draw(.016); who.go("flat"); _done(by, who, "SAVED", Color("#ffe27a")); big.modulate.a = 0
-	var s := _light(p.x, 2.6, Color("#ffeeb0")); var ring := MeshInstance3D.new(); var to := TorusMesh.new(); to.inner_radius = .15; to.outer_radius = .20; ring.mesh = to; var rk := StandardMaterial3D.new(); rk.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rk.albedo_color = Color(2.2, 1.8, .7); ring.material_override = rk; ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; ring.visible = false; add_child(ring)
+	later(.5, "heaven", p.x, 0); var s := _light(p.x, 2.6, Color("#ffeeb0")); var ring := MeshInstance3D.new(); var to := TorusMesh.new(); to.inner_radius = .15; to.outer_radius = .20; ring.mesh = to; var rk := StandardMaterial3D.new(); rk.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rk.albedo_color = Color(2.2, 1.8, .7); ring.material_override = rk; ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; ring.visible = false; add_child(ring)
 	var tw := create_tween(); tw.tween_interval(.45); tw.tween_property(s[1], "shader_parameter/amount", .9, .35)
 	tw.tween_callback(func(): who.rig.snap(who.want("SPLAT")); who.rig.draw(.016); who.position = p + Vector3(0, .15, 0); who.rotation_degrees = Vector3(0, 0, 0); ring.visible = true; big.modulate.a = 1.0)
 	tw.tween_method(func(v: float):
@@ -233,9 +275,11 @@ func _rapture(by: Fighter, who: Fighter) -> void:
 func puff(p: Vector3, vel: Vector3, size: float, c: Color, life: float, drag := .6) -> void:
 	var m := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(2, 2); m.mesh = q; var k := ShaderMaterial.new(); k.shader = load("res://shaders/puff.gdshader"); k.set_shader_parameter("col", c); k.set_shader_parameter("seed", randf() * 40.0); m.material_override = k; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m); m.position = p; m.scale = Vector3.ONE * .01; fx.append([m, vel, life, life, drag, Vector3.ONE * size, k])
 func fx_crack(p: Vector3, size: float, hot := Color("#ff6a2a")) -> void:
+	snd("slam", p.x, -3.0 + minf(size, 1.8) * 2.0)
 	var m := MeshInstance3D.new(); var q := PlaneMesh.new(); q.size = Vector2(2, 2) * size; m.mesh = q; var k := ShaderMaterial.new(); k.shader = load("res://shaders/crack.gdshader"); k.set_shader_parameter("seed", randf() * 40.0); k.set_shader_parameter("hot", hot); m.material_override = k; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m); m.position = Vector3(p.x, .012, p.z)
 	var tw := create_tween(); tw.tween_method(func(v: float): k.set_shader_parameter("age", v), 0.0, 1.0, 3.4); tw.tween_callback(m.queue_free)
 func fx_rubble(p: Vector3, c: Color, k: float) -> void:
+	snd("rubble", p.x, -7.0)
 	for i in int(9 * k):
 		var a := randf() * TAU; var s := randf_range(.04, .11) * k; var m := MeshInstance3D.new(); var bz := Vector3(1, randf_range(.6, 1.1), .8)
 		if i % 2: var b := PrismMesh.new(); b.size = bz; m.mesh = b
@@ -256,7 +300,7 @@ func _shots(dt: float) -> void:
 				hit = true
 				if e.pad.block and e.st in ["stand", "guard"] and not e.D.has("weak"): fx_hit(q.n.position, .5, Color("#9fd0ff")); e.stun = .2; e.go("guard")
 				elif e.clock < e.cold: fx_hit(q.n.position, .5, Color("#9fd0ff"))
-				else: e.lock(1.5); fx_hit(q.n.position, .8, Color("#f0b429")); fx_word("LOCKED", e.position + Vector3(0, 2.2, 0), Color("#f0b429")); freeze(.08)
+				else: e.lock(1.5); snd("lock", e.position.x, 2); fx_hit(q.n.position, .8, Color("#f0b429")); fx_word("LOCKED", e.position + Vector3(0, 2.2, 0), Color("#f0b429")); freeze(.08)
 		elif q.kind == "down":
 			q.v += 34.0 * dt; q.n.position.y = maxf(0, q.n.position.y - q.v * dt)
 			if not q.done and absf(q.n.position.x - e.center()) < .55 and q.n.position.y < e.rig.at(5).y + .2 and e.safe <= 0 and e.st != "held" and not (e.st == "limp" and e.juggle >= 4) and e.st != "daze":
@@ -270,7 +314,7 @@ func _shots(dt: float) -> void:
 			if hit: for i in 9: puff(q.n.position + Vector3(randf_range(-.6, .6), randf_range(-.25, .25), .1), Vector3(randf_range(-2, 2), randf_range(-1, 2), 0), randf_range(.10, .20), Color(q.col).lerp(Color.WHITE, randf() * .6), randf_range(.3, .5), .8)
 		elif q.kind == "puddle":
 			q.age += dt; q.k.set_shader_parameter("grow", minf(1.0, q.age * 3.5) * clampf(q.life * 2.0, 0, 1))
-			if q.age > .35 and q.life > .5 and absf(q.n.position.x - e.position.x) < .42 and e.grounded() and e.safe <= 0 and not e.down() and not e.st in ["daze", "side", "flat"] and absf(e.vx) > .4: q.life = .5; e.take(q.by, {"dmg": 10, "push": 2.0, "up": 3.2, "type": "trip", "stun": .5, "stop": .10, "limb": "sky", "shot": true, "low": true}, Vector3(q.n.position.x, .2, .35)); fx_word("EWWW!", e.position + Vector3(0, 1.9, .2), Color("#ffe14a"))
+			if q.age > .35 and q.life > .5 and absf(q.n.position.x - e.position.x) < .42 and e.grounded() and e.safe <= 0 and not e.down() and not e.st in ["daze", "side", "flat"] and absf(e.vx) > .4: q.life = .5; e.take(q.by, {"dmg": 10, "push": 2.0, "up": 3.2, "type": "trip", "stun": .5, "stop": .10, "limb": "sky", "shot": true, "low": true}, Vector3(q.n.position.x, .2, .35)); snd("slip", e.position.x, -2); snd("splash", e.position.x); fx_word("EWWW!", e.position + Vector3(0, 1.9, .2), Color("#ffe14a"))
 		elif q.kind == "wall":
 			q.age += dt; var up: float = 1.0 - pow(1.0 - clampf(q.age / .16, 0, 1), 3.0); q.n.position.y = lerpf(-1.9, 0.0, up); var side := signf(e.center() - q.n.position.x)
 			if not q.done and q.age > .04 and absf(e.center() - q.n.position.x) < .62 and e.position.y < 1.5 and e.safe <= 0 and not e.down() and e.st != "daze": q.done = true; e.take(q.by, {"dmg": 15, "push": 4.0, "up": 7.0, "type": "launch", "stun": .5, "stop": .18, "limb": "sky", "shot": true}, Vector3(q.n.position.x, 1.0, .4))
@@ -280,15 +324,17 @@ func _shots(dt: float) -> void:
 				shake = maxf(shake, .06); fx_rubble(q.n.position + Vector3(0, .9, .2), Color("#a8483a"), 1.5); fx_rubble(q.n.position + Vector3(0, .3, .2), Color("#8d3a30"), 1.6); fx_dust(q.n.position, 1.8)
 		if hit or q.life <= 0 or absf(q.n.position.x) > 9: q.n.queue_free(); shots.erase(q)
 func fx_poof(p: Vector3, z := .25) -> void:
+	snd("poof", p.x)
 	for i in 13: puff(p + Vector3(randf_range(-.28, .28), randf_range(.2, 1.7), z + randf_range(-.15, .15)), Vector3(randf_range(-1.8, 1.8), randf_range(-.2, 1.5), 0), randf_range(.16, .32), Color("#58a6ff").lerp(Color.WHITE, randf_range(.25, .85)), randf_range(.35, .65), .8)
 func fx_stamp(file: String, p: Vector3, wide: float, stay: float) -> MeshInstance3D:
+	later(.11, "stamp", p.x)
 	var m := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(1.0, .366); m.mesh = q; var k := StandardMaterial3D.new(); k.albedo_texture = load("res://assets/%s.png" % file); k.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; k.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; k.no_depth_test = true; k.render_priority = 6; m.material_override = k; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m); m.position = p; m.rotation.z = randf_range(.10, .22)
 	var tw := create_tween(); tw.tween_property(m, "scale", Vector3.ONE * wide, .13).from(Vector3.ONE * wide * 3.6).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC); tw.tween_interval(stay); tw.tween_property(k, "albedo_color:a", 0.0, .25); tw.tween_callback(m.queue_free); return m
 func _done(by: Fighter, who: Fighter, words: String, c: Color) -> void: who.hp = 0; ko(by, who); say(words); big.modulate = c
 ## straight up and out of sight
 func _orbit(by: Fighter, who: Fighter) -> void:
 	if phase != "finish": return
-	var p := who.position; who.rig.limp = false; who.rig.snap(who.want("HI")); who.rig.draw(.016); who.go("flat"); fx_hit(Vector3(p.x, 1.5, .5), 2.2, Color("#ff7a2e")); fx_crack(Vector3(by.position.x, 0, 0), 1.8); fx_rubble(Vector3(by.position.x, 0, .3), Color("#6b7486"), 1.6); fx_dust(p, 2.2); shake = .3; freeze(.22); _done(by, who, "OWNED", Color("#ff3b30"))
+	later(.22, "launch", who.position.x); later(1.0, "ding", who.position.x, 2); var p := who.position; who.rig.limp = false; who.rig.snap(who.want("HI")); who.rig.draw(.016); who.go("flat"); fx_hit(Vector3(p.x, 1.5, .5), 2.2, Color("#ff7a2e")); fx_crack(Vector3(by.position.x, 0, 0), 1.8); fx_rubble(Vector3(by.position.x, 0, .3), Color("#6b7486"), 1.6); fx_dust(p, 2.2); shake = .3; freeze(.22); _done(by, who, "OWNED", Color("#ff3b30"))
 	var tw := create_tween(); tw.tween_interval(.22); tw.tween_property(who, "position", Vector3(p.x + by.face * 1.2, 15.0, -9.0), .75).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD); tw.parallel().tween_property(who, "rotation_degrees:z", 1080.0, .75); tw.parallel().tween_property(who, "rotation_degrees:x", 540.0, .75)
 	for i in 9: var d := .24 + i * .05; get_tree().create_timer(d).timeout.connect(func(): if who.st == "flat": puff(who.position, Vector3(0, -1.0, 0), .30, Color(.86, .88, .93), .7))
 	tw.tween_callback(func(): who.rig.visible = false; var far := cam.position + Vector3(by.face * .9, .95, -6.0); fx_hit(far, .8, Color("#fff2b0")); fx_word("*ding*", far + Vector3(.0, -.35, 0), Color("#fff2b0")))
@@ -298,7 +344,7 @@ func _splat(by: Fighter, who: Fighter) -> void:
 	var p := who.position; fx_hit(Vector3(p.x, 1.4, .5), 2.0, Color("#ffcf4a")); freeze(.16); shake = .2; who.rig.limp = false; who.rig.snap(who.want("SPLAT")); who.rig.draw(.016); who.go("flat"); _done(by, who, "UNFRIENDED", Color("#ffcf4a")); big.modulate.a = 0
 	var tw := create_tween(); tw.tween_interval(.16); var glass := func(v: float): var goal := cam.position + Vector3(.25, -1.18, -1.75); who.position = p.lerp(goal, v) + Vector3(0, sin(v * PI) * .5, 0); who.rotation_degrees = Vector3(lerpf(0, -360, v), lerpf(who.yaw, 0, v), 8.0 * v)
 	tw.tween_method(glass, 0.0, 1.0, .38).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-	tw.tween_callback(func(): shake = .22; big.modulate.a = 1.0; who.rig.scale = Vector3(1.12, .98, .30); for i in 7: puff(cam.position + Vector3(randf_range(-.6, .8), randf_range(-.4, .4), -1.9), Vector3(randf_range(-1, 1), randf_range(-.6, .8), 0), randf_range(.05, .10), Color(.9, .92, .97), .5))
+	later(.1, "launch", p.x, -4); later(1.10, "squeak", 0, -5); tw.tween_callback(func(): snd("glass", 0, 3); shake = .22; big.modulate.a = 1.0; who.rig.scale = Vector3(1.12, .98, .30); for i in 7: puff(cam.position + Vector3(randf_range(-.6, .8), randf_range(-.4, .4), -1.9), Vector3(randf_range(-1, 1), randf_range(-.6, .8), 0), randf_range(.05, .10), Color(.9, .92, .97), .5))
 	tw.tween_interval(.55); var from := [0.0]; tw.tween_method(func(v: float): who.position = cam.position + Vector3(.25, -1.18 - v * 1.7, -1.75); who.rotation_degrees = Vector3(0, 0, 8.0 + v * 14.0), 0.0, 1.0, 1.5).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD); tw.tween_callback(func(): who.rig.visible = false)
 ## one stamp, and nobody has ever heard of them
 func _cancel(by: Fighter, who: Fighter) -> void:
@@ -310,7 +356,7 @@ func _cancel(by: Fighter, who: Fighter) -> void:
 	get_tree().create_timer(1.75).timeout.connect(func():
 		if who.st != "flat": return
 		who.rig.visible = false; for i in 26: puff(p + Vector3(randf_range(-.4, .4), randf_range(.1, 1.7), randf_range(-.1, .3)), Vector3(by.face * randf_range(.4, 2.6), randf_range(.2, 1.6), 0), randf_range(.08, .20), Color(.42, .45, .52).lerp(Color(.75, .78, .84), randf()), randf_range(.5, 1.1), .3)
-		fx_word("page not found", p + Vector3(0, 1.0, 0), Color("#aab4c4")))
+		snd("error", p.x, -4); fx_word("page not found", p + Vector3(0, 1.0, 0), Color("#aab4c4")))
 ## the end of somebody's account
 func _perma(by: Fighter, who: Fighter) -> void:
 	var n := make("hammer"); add_child(n); var s := 3.8; n.scale = Vector3.ONE * s; n.rotation_degrees.z = 180; var x := who.center(); var drop := func(v: float): n.position = Vector3(x + by.face * .55, v, -.1) # head down
@@ -322,6 +368,7 @@ func _perma(by: Fighter, who: Fighter) -> void:
 	tw.tween_interval(.7); tw.tween_method(drop, 3.58, 13.0, .5).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD); tw.tween_callback(n.queue_free); tw.tween_interval(.25)
 	tw.tween_callback(func(): if who.st == "flat": fx_poof(who.position - Vector3(0, .5, 0), -.6); who.rig.visible = false; fx_word("[deleted]", who.position + Vector3(0, .5, 0), Color("#aab4c4")))
 func fx_prop(what: String, p: Vector3, dir: int, by: Fighter = null) -> void:
+	var ps: Array = {"lock": ["swing", -2], "down": ["charge", -6], "word": ["swing", 0], "wall": ["slam", 0], "heal": ["heal", 0], "bubble": ["bubble", 0], "smoke": ["poof", 2], "fur": ["fur", 0], "puddle": ["trickle", 0]}.get(what, []); if ps.size() > 0: snd(ps[0], by.position.x if by else 0.0, ps[1])
 	if what == "lock": var n := make("lock"); add_child(n); n.position = Vector3(p.x, 1.22, .1); shots.append({"kind": "lock", "n": n, "dir": dir, "by": by, "life": 1.6}); return
 	if what == "down": var n := make("down"); add_child(n); n.position = Vector3(by.foe.center() + by.foe.vx * .12, 4.6, .34); shots.append({"kind": "down", "n": n, "by": by, "life": 2.0, "v": 2.0, "done": false}); return
 	if what == "perma": _perma(by, by.foe); return
@@ -407,10 +454,10 @@ func _hud() -> void:
 	big.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); big.offset_bottom = -260; big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; big.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; big.add_theme_font_override("font", load("res://assets/shout.ttf")); big.add_theme_font_size_override("font_size", 170); big.add_theme_color_override("font_outline_color", Color.BLACK); big.add_theme_constant_override("outline_size", 46); ui.add_child(big); big.resized.connect(func(): big.pivot_offset = big.size * .5)
 	help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); help.offset_top = -78; help.offset_bottom = -14; help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; help.add_theme_font_size_override("font_size", 19); help.add_theme_color_override("font_outline_color", Color(0, 0, 0, .8)); help.add_theme_constant_override("outline_size", 6); help.modulate = Color(1, 1, 1, .85); ui.add_child(help); _help()
 func _help() -> void:
-	help.text = "A D move   W jump   S crouch   F punch   G kick   H block   R special   E grab   C dance   M player cards%s\nTAB  %s     1-5 pick you (F2)     6-0 pick them (F8)     F3 slow motion%s     F4 hit areas     F6 comic look     F9 plain grid     F7 the finish     F5 restart     F1 hide this" % ["        P2: arrows   J punch   K kick   L block   I special   U grab" if mode == 2 else "", SIDES[mode], " (on)" if slowmo else ""]
+	help.text = "A D move   W jump   S crouch   F punch   G kick   H block   R special   E grab   C dance   M player cards%s\nTAB  %s     1-5 pick you (F2)     6-0 pick them (F8)     F3 slow motion%s     F4 hit areas     F6 comic look     F9 plain grid     N music     - = volume     F7 the finish     F5 restart     F1 hide this" % ["        P2: arrows   J punch   K kick   L block   I special   U grab" if mode == 2 else "", SIDES[mode], " (on)" if slowmo else ""]
 	if Input.get_connected_joypads().size() > 0 or args.has("joy"): help.text = "CONTROLLER   stick or D-pad move   A jump   X punch   B kick   Y special   RB or RT block   LB or LT grab   START player cards   BACK %s   STICK CLICKS: change fighters\n" % SIDES[mode] + help.text.get_slice("\n", 1)
 var card := 0 # 0: none, 1: your card, 2: theirs
-func _cards() -> void: card = (card + 1) % 3
+func _cards() -> void: snd("page"); card = (card + 1) % 3
 var pic := {}
 func _pic(n: String) -> Texture2D:
 	if not pic.has(n): pic[n] = load("res://assets/%s.png" % n)
