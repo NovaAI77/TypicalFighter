@@ -1,0 +1,21 @@
+config_version=5
+[application]
+config/name="Fighting Game"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.6","Forward Plus")
+boot_splash/show_image=false
+[display]
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/size/mode=2
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+[physics]
+common/physics_ticks_per_second=120
+common/max_physics_steps_per_frame=12
+[rendering]
+renderer/rendering_method="forward_plus"
+anti_aliasing/quality/msaa_3d=2
+textures/default_filters/anisotropic_filtering_level=4
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
