@@ -1,0 +1,136 @@
+SOUNDS STILL NEEDED
+Name each file as shown (mp3, wav or ogg), or send them to me with any names.
+
+MUSIC
+  music      fight music, loops
+  basement   quiet room hum, loops
+  music8     8-bit fight music for Pixel look (optional)
+
+MENUS AND MATCH
+  tick       menu cursor
+  stamp      menu select
+  page       menu back
+  rise       build-up before a finisher
+
+HITS AND MOVEMENT
+  tap        footstep
+  pop        mask popping off
+  rubble     broken concrete
+  crack      floor cracking
+  casing     bullet shell on floor
+  slip       slipping
+  splash     wet splat
+  squeak     squeegee on glass
+  poof       puff of smoke
+
+SPECIALS
+  draw       gun drawn
+  charge     power charging
+  heaven     holy choir sting
+  heal       healing chime
+  ding       small bell
+  error      computer error beep
+  bubble     bubble pop
+  fur        fur flying, soft fluff
+  sneeze     sneeze
+  trickle    water trickle
+  sad        sad trombone
+
+SPOKEN LINES (optional, the words still show on screen)
+File name is the words with _ for spaces. _f = a woman's voice.
+
+  aaagh
+  aaagh_f
+  achoo
+  achoo_f
+  alt_account
+  alt_account_wins
+  america_first
+  appeal_denied
+  ban_her
+  ban_him
+  banned
+  big_beautiful_bill
+  big_beautiful_bill_wins
+  bless_your_heart
+  blue_skye
+  blue_skye_wins
+  build_the_wall
+  cancel_her
+  cancel_him
+  canceled
+  christian_man
+  christian_man_wins
+  convert_her
+  convert_him
+  dont_look_at_me
+  ewww
+  ewww_f
+  fake_news
+  fight
+  forgive_me
+  furry_man
+  furry_man_wins
+  get_a_job
+  ground_her
+  ground_him
+  grounded
+  guys
+  i_bruise_easily
+  i_have_a_note
+  im_allergic
+  im_allergic_f
+  im_not_your_mother
+  its_3_in_the_afternoon
+  its_hydration
+  its_in_my_mouth
+  its_in_my_mouth_f
+  k_o
+  keep_it_down
+  liberty_belle
+  liberty_belle_wins
+  medic
+  my_ears
+  my_ears_f
+  my_fursona
+  my_goggles
+  my_head
+  not_the_face
+  one_of_us
+  ow_ow_ow
+  own_her
+  own_him
+  owned
+  pat
+  pat_wins
+  pats_mom
+  pats_mom_wins
+  pay_some_rent
+  permabanned
+  problematic
+  reddit_mod
+  reddit_mod_wins
+  round_1
+  round_2
+  round_3
+  safe_space
+  save_her
+  save_him
+  saved
+  smite
+  so_tired
+  stop_it
+  stop_it_f
+  super_hit
+  thoughts_prayers
+  thread_locked
+  time
+  time_out
+  training
+  unfriend_her
+  unfriend_him
+  unfriended
+  wait_what
+  what
+  what_f
+  you_cant_move_me
