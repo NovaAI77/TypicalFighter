@@ -58,7 +58,7 @@ func tick(dt: float) -> void:
 			rig.to = turned(Rig.take("run", clock * 1.75, true)); rig.to[6] -= 12; var wv := sin(clock * 30.0) * .16; var up := turned(Moves.pose("PANIC"))
 			for q in range(12, 18): rig.to[q] = up[q]
 			rig.to[13] += wv; rig.to[16] -= wv; vx = move_toward(vx, flee_d * 7.4, dt * 60)
-			if t >= mom * .42 and mom < 3: mom += 1; G.fx_word(["MOOOM!", "MOOOOM!", "MOOOOOOM!"][mom - 1], position + Vector3(flee_d * .5, 2.15, .2), Color("#fff27a")); G.fx[-1][0].pixel_size = .0040
+			if not yelled: yelled = true; mom = mini(mom + 1, 3); G.fx_word(["MOOOM!", "MOOOOM!", "MOOOOOOM!"][mom - 1], position + Vector3(flee_d * .5, 2.15, .2), Color("#fff27a")); G.fx[-1][0].pixel_size = .0040; G.fx[-1][1] = Vector3(flee_d * 2.2, .4, 0); G.fx[-1][2] = 1.3
 			if t > 1.35 or WALL - flee_d * position.x < .12 and t > .5: vx *= .2; go("stand")
 		"ears": # hands over the ears, rattling
 			vx = 0; rig.to = want("EARS"); var rz := 1.0 - clampf(t / maxf(stun, .1), 0, 1); rig.to[11] += sin(clock * 62.0) * 9.0 * rz; rig.to[8] += sin(clock * 55.0) * 4.0 * rz; rig.to[1] += sin(clock * 70.0) * .02 * rz
@@ -79,7 +79,7 @@ func tick(dt: float) -> void:
 			if G.live and (pad.x != 0 or pad.down or pad.block or pad.age.u < .1 or pad.age.p < .1 or pad.age.k < .1 or pad.age.s < .1 or pad.age.g < .1): go("stand")
 	rig.low_ok = position.y > .02
 	if not grounded() or vy > 0:
-		var g := GRAV
+		var g := GRAV * (1.0 - .48 * Rig.phys)
 		if vy < 1.0: g *= 1.35 # hangs a moment, then comes down hard
 		elif st == "air" and not pad.up and vy > 3.5: g *= 2.0 # let go early for a short hop
 		vy -= g * dt; position.y += vy * dt
@@ -111,7 +111,7 @@ func _landed() -> void:
 			if A.has("thump"): G.shake = maxf(G.shake, .07 * A.thump); G.fx_ring(position, 1.3 * A.thump); G.fx_dust(position, 1.4 * A.thump); G.freeze(.05); rig.slap(Vector3(0, -4.5, 0)); rig.sqv -= 3.0
 		elif A.has("air"): go("stand")
 func _leap() -> void:
-	G.snd("jump", position.x, -6); vy = D.jump; vx = pad.x * D.speed * 1.12 if absf(vx) < 5 else vx; position.y = .001; go("air"); jumps = 1; G.fx_dust(position, .7); rig.sqv += 3.4; flip_t = 9
+	G.snd("jump", position.x, -6); vy = D.jump * (1.0 + .10 * Rig.phys); vx = pad.x * D.speed * 1.12 if absf(vx) < 5 else vx; position.y = .001; go("air"); jumps = 1; G.fx_dust(position, .7); rig.sqv += 3.4; flip_t = 9
 	if pad.x * face > 0 and absf(vx) < 5.5: _flip(Vector3(360, 0, 0))
 	elif pad.x * face < 0: _flip(Vector3(-360, 0, 0))
 func _flip(a: Vector3) -> void: flip = a; flip_t = 0
@@ -184,7 +184,11 @@ func _attacks(pre := "") -> bool:
 		if pad.age[b] < .16 and (b != "s" or wait <= 0): pad.take(b); start(D.moves.get(w + b, D.moves[b])); return true
 	return false
 func oof(db := -2.0) -> void: # everybody has a voice, of sorts
-	var hi := D.has("her"); G.snd("oof_pat" if D.has("weak") else "oof_hi" if hi else "oof_lo", position.x, db, {"bluesky": .80, "maga": .84, "christian": 1.12, "furry": .95}.get(D.file, 1.0), .09)
+	var hi := D.has("her"); G.snd("oof_pat" if D.has("weak") else "oof_hi" if hi else "oof_lo", position.x, db, {"bluesky": .80, "maga": .84, "christian": 1.12, "furry": .95, "mom": .86}.get(D.file, 1.0), .09)
+var ugh_t := -9.0
+func ugh(k: float) -> void: # the wind goes out of them, once per landing
+	if clock - ugh_t < .7: return
+	ugh_t = clock; G.snd("ugh_pat" if D.has("weak") else "ugh_hi" if D.has("her") else "ugh_lo", position.x, clampf(-3.0 + k * .8, -3, 3), {"bluesky": .84, "maga": .86, "christian": 1.08, "furry": .96, "mom": .88}.get(D.file, 1.0), .07)
 func start(a: String) -> void:
 	if G.phase == "finish" and G.fin[0] == self and D.has("finish") and a in [D.moves.s, D.moves.fs, D.moves.bs, D.moves.ds, D.moves.get("rs", "")]: a = D.finish
 	if a == "airkick" and absf(vx) < 1.2: vx = face * 2.0 # straight up still goes somewhere
@@ -240,7 +244,7 @@ func _attack(dt: float) -> void:
 	var lb: int = {"lhand": 0, "rhand": 1, "relbow": 1, "lfoot": 2, "rfoot": 3}.get(A.limb, -1)
 	if lb >= 0 and face < 0: lb = lb ^ 1
 	rig.hot = [range(12, 15), range(15, 18), range(18, 21), range(21, 24)][lb] if lb >= 0 else range(18, 24) if A.limb == "feet" else range(12, 18) if A.limb in ["hands", "grab"] else range(0, 9)
-	if lb >= 0 and A.limb != "relbow": rig.long_to[lb] = A.get("long", 1.24) if t > A.hit[0] - .05 and t < A.hit[1] and not (struck and t > A.hit[0] + .10) else 1.0
+	if lb >= 0 and A.limb != "relbow": rig.long_to[lb] = A.get("long", 1.24) * (1.0 + Rig.phys * .85) if t > A.hit[0] - .05 and t < A.hit[1] and not (struck and t > A.hit[0] + .10) else 1.0
 	if t > A.len:
 		_unspin(); go("stand" if grounded() else "air")
 ## he does it to himself
@@ -286,7 +290,10 @@ func _strike(A: Dictionary) -> void:
 		if dd > 0 and dd < A.reach and not foe.down() and foe.st != "daze" and foe.bub <= 0: struck = true; foe.deaf(self, A)
 		return
 	if A.limb == "ground":
-		if foe.grounded() and foe.st != "limp" and absf(foe.position.x - position.x) < A.reach: struck = true; foe.take(self, A, Vector3(foe.position.x, .15, .35))
+		if foe.grounded() and foe.st != "limp" and absf(foe.position.x - position.x) < A.reach:
+			struck = true
+			if A.has("pin") and not foe.pad.block and foe.clock >= foe.cold and foe.hp > A.dmg * D.power and foe.st in ["stand", "hurt", "dash", "attack", "guard", "ears"]: foe.hurt_by(self, A.dmg); foe.lock(A.pin); G.snd("lock", foe.position.x, 2); G.fx_hit(foe.position + Vector3(0, 1.0, .4), .8, Color("#ff5fa8")); G.freeze(A.stop); foe.oof()
+			else: foe.take(self, A, Vector3(foe.position.x, .15, .35))
 		return
 	if A.type == "grab" and (foe.st == "limp" or not foe.grounded()): return
 	if foe.st == "limp" and (foe.juggle >= 4 or foe.rig.x[0].y < .5 or foe.hp <= 0): return
@@ -355,18 +362,25 @@ func deaf(by: Fighter, A: Dictionary) -> void:
 	by.combo += 1; by.combo_t = 0; hp = maxf(1, hp - A.dmg * by.D.power); flash = .5; G.freeze(A.stop); go("ears"); atk = ""; _unspin(); stun = A.stun * (.6 if clock < numb else 1.0); numb = clock + 5.0; vx = 0; cry()
 	if A.has("words"): G.snd("sneeze", position.x, 1, .9 if not D.has("her") else 1.25)
 	else: oof(-1)
-	G.fx_word(A.get("words", ["MY EARS!", "STOP IT!", "AAAGH!", "WHAT?!"]).pick_random(), position + Vector3(0, 2.15, 0), Color.WHITE)
+	G.fx_word(A.get("words", ["MY EARS!", "STOP IT!", "AAAGH!", "WHAT?!"]).pick_random(), position + Vector3(0, 2.15, 0), Color.WHITE, "_f" if D.has("her") else "")
 var numb := 0.0
 var land_k := 0.0
 var owies := 0; var flee_d := 1 # two hits and that's it
 func _flee() -> void:
+	if mom >= 1 and G.can_call(self): owies = 0; mom = 2; _unspin(); atk = ""; G.mom_scene(self); return
 	owies = 0; var away := signf(position.x - foe.center()); if away == 0: away = -face
-	get_tree().create_timer(1.65).timeout.connect(_dad)
+	get_tree().create_timer(1.9).timeout.connect(_dad)
 	flee_d = int(away) if WALL - away * position.x > 1.4 else -int(away) # cornered: straight past them
-	oof(0); G.later(.45, "oof_pat", position.x, 0, 1.2); G.later(.9, "oof_pat", position.x, 0, 1.4); go("flee"); atk = ""; _unspin(); face = flee_d; safe = 1.0; G.fx_dust(position, .9); mom = 0
+	go("flee"); atk = ""; _unspin(); face = flee_d; safe = 1.0; G.fx_dust(position, .9); yelled = false
 var mom := 0
+var yelled := false
+func _tattle() -> void:
+	if G.phase == "fight" and st != "limp": G.fx_word("SHE'S GONNA BE SO MAD AT YOU!", position + Vector3(0, 2.3, 0), Color.WHITE)
 func _dad() -> void: # from the kitchen door, never seen
-	G.fx_word(["GET A JOB!", "I'M NOT YOUR MOTHER!", "KEEP IT DOWN!", "PAY SOME RENT!", "IT'S 3 IN THE AFTERNOON!"].pick_random(), Vector3(3.6, 2.75, -3.2), Color("#ff8a3c")); var l: Label3D = G.fx[-1][0]; l.pixel_size = .0052; G.fx[-1][1] = Vector3.ZERO; G.fx[-1][2] = 1.7; G.shake = maxf(G.shake, .05)
+	var her := randf() < .65; var s_: String = (["WHAT?!", "WHO TOUCHED MY BABY?!", "I JUST MOPPED DOWN THERE!", "YOU ARE SO GROUNDED!", "GO TO YOUR ROOM!", "DINNER'S IN FIVE MINUTES!"] if her else ["GET A JOB!", "I'M NOT YOUR MOTHER!", "KEEP IT DOWN!", "PAY SOME RENT!", "IT'S 3 IN THE AFTERNOON!"]).pick_random()
+	G.fx_word(s_, Vector3(3.6, 2.75, -3.2), Color("#ff8ac0") if her else Color("#ff8a3c"), "_mom" if s_ == "WHAT?!" else "")
+	if s_ in ["WHAT?!", "WHO TOUCHED MY BABY?!"]: get_tree().create_timer(2.1).timeout.connect(_tattle)
+	var l: Label3D = G.fx[-1][0]; l.pixel_size = .0052; G.fx[-1][1] = Vector3.ZERO; G.fx[-1][2] = 1.7; G.shake = maxf(G.shake, .05)
 var cold := 0.0; var bub := 0.0; var ball: MeshInstance3D
 func dazed() -> void: # one hit left in them
 	hp = 1; _unspin(); atk = ""; vx = 0; vy = 0; position.y = 0
@@ -396,12 +410,17 @@ func take(by: Fighter, A: Dictionary, where: Vector3) -> void:
 		hp = maxf(1, hp - A.dmg * .1); stun = A.stun * .6; go("guard"); vx = dir * A.push * .8; by.vx -= dir * 1.2; rig.shove("lh", Vector3(0, 1, -3)); rig.shove("rh", Vector3(0, 1, -3)); rig.shove("chest", Vector3(-160, 0, 0)); rig.slap(Vector3(dir * .8, .3, 0))
 		G.fx_hit(where, .55, Color("#9fd0ff")); G.freeze(.04); return
 	if D.has("mask") and masked: unmask(dir)
+	var sup: bool = G.supers > 0 and A.dmg >= 5 and A.dmg < 100 and not by.D.has("weak") and G.live and (G.supers == 2 or G.super_t > 2.2 and randf() < .20)
+	if Rig.phys > 0 or sup: # the slider, and the lucky ones
+		var k9: float = Rig.phys; A = A.duplicate(); var fly: bool = A.type in ["throw", "launch", "trip"]; A.dmg = A.dmg * (1.0 - .10 * k9) * (1.3 if sup else 1.0); A.push = A.push * (1.0 + 1.7 * k9) + (6.5 if sup else 0.0); A.up = float(A.get("up", 3.0)) * (1.0 + .9 * k9) + 1.6 * k9 + (3.4 if sup else 0.0)
+		if sup or not fly and k9 > .3 and randf() < k9 * 1.1: A.type = "throw"
+	if sup: G.super_hit(where, self)
 	by.combo = by.combo + 1; by.combo_t = 0; var dmg: float = A.dmg * D.get("soak", 1.0) * by.D.power * maxf(.45, 1.0 - .12 * (by.combo - 1)); hp = maxf(0, hp - dmg); flash = .7; var ko := hp <= 0; if D.has("weak"): owies += 1
 	if ko and G.can_finish(by): G.fx_hit(where, 1.4, Color("#ff7a2e")); G.freeze(.2); dazed(); G.finish(by, self); return
 	var foot: bool = A.limb in ["lfoot", "rfoot", "feet", "lknee", "rknee"]
 	var big: bool = A.type in ["throw", "launch", "trip"] or ko or st == "limp" or not grounded(); var k := 1.0 / float(D.weight)
 	var hard: float = minf(A.dmg, 26.0)
-	G.snd("heavy" if big and A.dmg >= 9 else "kick" if foot else "punch", position.x, -4.0 + hard * .22); if A.dmg >= 6: oof(-5.0 + hard * .15)
+	G.snd(A.get("sfx", "heavy" if big and A.dmg >= 9 else "kick" if foot else "punch"), position.x, -4.0 + hard * .22); if A.dmg >= 6: oof(-5.0 + hard * .15)
 	G.fx_hit(where, .8 + hard * .06, Color("#ffd23e") if not big else Color("#ff7a2e")); G.freeze(A.stop * (1.6 if ko else 1.0)); G.shake = maxf(G.shake, hard * .006); rig.slap(Vector3(dir * (1.0 + hard * .12), .5 + hard * .05, 0))
 	if big:
 		var up: float = A.get("up", 3.0); var push: float = A.push; if st == "limp": juggle += 1; up *= .8
@@ -420,8 +439,8 @@ func take(by: Fighter, A: Dictionary, where: Vector3) -> void:
 
 func _limp(dt: float) -> void:
 	rig.flop_step(dt, WALL + .2)
-	if rig.bang > 3.0: G.snd("fall", rig.x[0].x, 0, 1.1); G.fx_hit(Vector3(rig.x[0].x + signf(rig.x[0].x) * .2, maxf(.4, rig.x[0].y), .2), .7, Color("#ffb02e")); G.shake = maxf(G.shake, rig.bang * .010); rig.slap(Vector3(-signf(rig.x[0].x) * rig.bang * .4, 0, 0))
-	if rig.slam > 2.4: G.snd("fall", rig.x[0].x, clampf(-9.0 + rig.slam * 1.6, -9, 2), 1.0 / sqrt(float(D.weight))); G.fx_dust(Vector3(rig.x[0].x, 0, .2), rig.slam * .16); G.shake = maxf(G.shake, rig.slam * .008); rig.slap(Vector3(0, -rig.slam * .35, 0))
+	if rig.bang > 3.0: ugh(5); G.snd("fall", rig.x[0].x, -8, 1.1); G.fx_hit(Vector3(rig.x[0].x + signf(rig.x[0].x) * .2, maxf(.4, rig.x[0].y), .2), .7, Color("#ffb02e")); G.shake = maxf(G.shake, rig.bang * .010); rig.slap(Vector3(-signf(rig.x[0].x) * rig.bang * .4, 0, 0))
+	if rig.slam > 2.4: ugh(rig.slam); G.snd("fall", rig.x[0].x, clampf(-17.0 + rig.slam * 1.4, -17, -7), 1.0 / sqrt(float(D.weight))); G.fx_dust(Vector3(rig.x[0].x, 0, .2), rig.slam * .16); G.shake = maxf(G.shake, rig.slam * .008); rig.slap(Vector3(0, -rig.slam * .35, 0))
 	if hp <= 0 or not (rig.age > .55 and rig.speed() < 1.9 and rig.x[0].y < .5 or rig.age > 2.6): return
 	var old := global_transform; position = Vector3(clampf(rig.x[0].x, -WALL, WALL), 0, 0); var s := signf(foe.center() - position.x); face = int(s) if s != 0 else face; yaw = 90.0 * face; rotation_degrees.y = yaw
 	rig.rise_from(old, want("KNEEL"), .5); go("rise"); vx = 0; vy = 0
@@ -440,9 +459,11 @@ func _process(dt: float) -> void:
 var under: MeshInstance3D; var pop := 0.0; var padlock: Node3D; var ham: Node3D
 func _exit_tree() -> void:
 	for q in [padlock, ball, under] + held.values() + [mask]: if q: q.queue_free()
+var carry := "" # something they walk around with
 func _hammer() -> void: # whatever is in their hands
 	var A: Dictionary = Moves.ATK[atk] if st == "attack" else {}; var what: String = A.hold[0] if A.has("hold") else "hammer" if A.has("hammer") else ""; var a0: float = A.hold[1] if A.has("hold") else A.hammer[0] if A.has("hammer") else 0.0; var a1: float = A.hold[2] if A.has("hold") else A.hammer[1] if A.has("hammer") else 0.0
 	if t < a0 or t > a1: what = ""
+	if carry != "" and st != "attack": what = carry; a0 = -1.0; a1 = 1e9
 	if what != "" and not held.has(what): held[what] = G.make(what); G.add_child(held[what])
 	for k in held: if k != "belt": held[k].visible = k == what and rig.visible
 	if D.has("gun"): # tucked in, until it isn't
@@ -451,7 +472,10 @@ func _hammer() -> void: # whatever is in their hands
 		held["belt"].transform = Transform3D((bb * Basis(Vector3(0, 0, 1), -1.25)).rotated(x * float(face), .55), hb + up * .21 + x * .10 + Vector3(0, 0, .205)).scaled_local(Vector3.ONE * .74)
 	ham = held.get("hammer"); if what == "": return
 	var n: Node3D = held[what]; var grow := Vector3.ONE * clampf(minf((t - a0) * 9.0, (a1 - t) * 9.0), .01, 1.0)
-	if what in ["hammer", "sign"]:
+	if what in ["taste", "slipper"]: # in one hand: tasting it, or about to throw it
+		var h1 := rig.at(Rig.RHAND if face > 0 else Rig.LHAND); var e1 := rig.at((Rig.RHAND if face > 0 else Rig.LHAND) - 1); var u1 := (h1 - e1).normalized().lerp(Vector3.UP, .8 if what == "taste" else .3).normalized(); var x1 := u1.cross(Vector3(0, 0, 1)).normalized()
+		n.transform = Transform3D(Basis(x1, u1, x1.cross(u1)), h1 + rig.palm(1 if face > 0 else 0) + Vector3(0, 0, .05)).scaled_local(grow * (.62 if what == "taste" else 1.5)); return
+	if what in ["hammer", "sign", "spoon"]:
 		var m := (rig.at(Rig.LHAND) + rig.at(Rig.RHAND)) * .5; var up := (m - rig.at(3)).normalized(); var x := up.cross(Vector3(0, 0, 1)).normalized(); var b := Basis(x, up, x.cross(up))
 		if what == "sign": b = b * Basis(Vector3.UP, -.55 * face) # so it can be read
 		if what == "sign": m.z += .34 # in front of whoever it lands on
@@ -467,9 +491,9 @@ func _flash() -> void: rig.mat.set_shader_parameter("flash", flash * .8)
 func _think(dt: float) -> void:
 	think -= dt; var d := absf(foe.center() - position.x); var fw := "r" if face > 0 else "l"; var bk := "l" if face > 0 else "r"
 	if think <= 0:
-		think = randf_range(.12, .34); plan = {}; var r := randf()
+		think = randf_range(.12, .34) * [2.0, 1.0, .5][G.smart]; plan = {}; var r := randf()
 		if foe.down(): plan = {bk: d < 1.6 and r < .6}
-		elif foe.st == "attack" and d < 1.6 and r < .42: plan = {"b": true}; think = .3
+		elif foe.st == "attack" and d < 1.6 and r < [.12, .42, .72][G.smart]: plan = {"b": true}; think = .3
 		elif d > 2.6: plan = {fw: true, "u": r < .10}
 		elif d > 1.25: plan = {fw: r < .75, "k": r > .85, "s": r > .76 and r < .84, "u": r > .72 and r < .76}
 		elif r < .03: plan = {}; pad.age.dd = 0

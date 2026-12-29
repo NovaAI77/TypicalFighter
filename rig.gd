@@ -31,6 +31,7 @@ var stiff := 1.0 # above 1 while striking, so a punch lands where it is aimed
 var tum := Vector3.ZERO # the whole body turned over about the hips, in degrees: flips, rolls, twirls
 var low_ok := false # true in the air: feet may be anywhere
 var sq := 0.0; var sqv := 0.0 # squash and stretch
+static var phys := 0.0 # 0 is the honest game, 1 is a bouncy castle
 var limp := false; var from_q: Array[Quaternion] = []; var from_hip := Vector3.ZERO; var from_t := 9.0; var from_len := .5
 
 func setup(who: Dictionary) -> void:
@@ -119,7 +120,7 @@ func step(dt: float) -> void:
 	for i in 3:
 		vel[6 + i] -= (vel[3 + i] - was[3 + i]) * .34; vel[9 + i] -= (vel[6 + i] - was[6 + i]) * .30
 	for i in N: v[i] += vel[i] * dt
-	for i in 4: long_v[i] += ((long_to[i] - long[i]) * 1500.0 - long_v[i] * 40.0) * dt; long[i] = clampf(long[i] + long_v[i] * dt, .9, 1.4)
+	for i in 4: long_v[i] += ((long_to[i] - long[i]) * 1500.0 - long_v[i] * 40.0) * dt; long[i] = clampf(long[i] + long_v[i] * dt, .9, 1.4 + phys * 1.1)
 	for p in [[8, 0], [9, 0], [12, 1], [13, 1], [15, 2], [16, 2], [19, 3], [20, 3]]: lens[p[0]] = long[p[1]]
 	from_t += dt; if dance >= 0: dance += dt
 	dts = dt; solve(); dts = 0.0
@@ -171,7 +172,12 @@ func solve() -> void:
 		var tgt := Vector3(f.x * leg, rest_p[16].y + f.y * leg, f.z * leg); var out := Basis(Vector3.UP, fy) * Vector3(sg * .12, 0, 1); var lk: float = long[2 + s]; if lk > 1.0: tgt = P[u] + (tgt - P[u]) * lk
 		_limb(u, tgt, l1 * lk, l2 * lk, out + pel * Vector3(0, 0, .8), Vector3(0, 0, 1))
 		Q[u + 2] = Basis.from_euler(Vector3(-fp, fy, 0)).get_rotation_quaternion(); Q[u + 3] = Q[u + 2]; _fk(u, u + 4)
-		if fp < 0: # heel up: the toes stay flat on the floor, or point when off it
+		var hi := smoothstep(.07, .22, f.y) # off the floor an ankle only turns so far from the shin
+		if hi > 0:
+			var e := Basis(Q[u + 1].inverse() * Q[u + 2]).get_euler(); var lim := Basis.from_euler(Vector3(clampf(e.x, -.30, .72), clampf(e.y, -.22, .22), clampf(e.z, -.16, .16))).get_rotation_quaternion()
+			Q[u + 2] = Q[u + 2].slerp((Q[u + 1] * lim).normalized(), hi); Q[u + 3] = Q[u + 2]
+			_fk(u, u + 4)
+		if fp < 0 and hi < 1.0: # heel up: the toes stay flat on the floor, or point when off it
 			Q[u + 3] = Q[u + 2].slerp(Basis(Vector3.UP, fy).get_rotation_quaternion(), smoothstep(.22, .06, f.y) * .9)
 	if tum.length_squared() > .5:
 		var R := Basis.from_euler(tum * PI / 180.0).get_rotation_quaternion(); var c := hip
@@ -315,7 +321,7 @@ func soften(dt: float) -> void:
 			if first: sa.append(w)
 			sa[i] = w; sav[i] = Vector3.ZERO; continue
 		var u: Vector3 = (w - sa[i]) / dt; var kick: Vector3 = u - sav[i]; sa[i] = w; sav[i] = u; if i == 2: rip = maxf(rip, clampf((kick.length() - .7) / 4.0, 0, 1))
-		sv[i] += -kick * .62 * soft[SOFT[i]] - (so[i] * ZONE[i][3] + sv[i] * ZONE[i][4]) * dt; so[i] += sv[i] * dt; var far: float = ZONE[i][5] * minf(soft[SOFT[i]], 1.5)
+		sv[i] += -kick * .62 * (1.0 + phys * 1.8) * soft[SOFT[i]] - (so[i] * ZONE[i][3] + sv[i] * ZONE[i][4]) * dt; so[i] += sv[i] * dt; var far: float = ZONE[i][5] * minf(soft[SOFT[i]], 1.5)
 		if so[i].length() > far: so[i] = so[i].normalized() * far; sv[i] *= .7
 	if tail.size() > 0: _tail(dt)
 	if gown.size() > 0: _gown(dt)
@@ -356,7 +362,7 @@ func _tail(dt: float) -> void:
 	tp = ta + (tp - ta).normalized() * L; tpv = ((tp - was) / dt).limit_length(14.0)
 	tq = Quaternion((still - ta).normalized(), (tp - ta).normalized())
 func slap(p: Vector3) -> void: # a blow sends a wave through everything soft
-	for i in 6: sv[i] += p * soft[SOFT[i]] * .35 * (1.0 if i < 4 else .8)
+	for i in 6: sv[i] += p * soft[SOFT[i]] * .35 * (1.0 + phys * 1.8) * (1.0 if i < 4 else .8)
 	rip = 1.0
 
 # ------------------------------------------------------------ limp
@@ -385,7 +391,7 @@ func flop(push: Vector3, spin: Vector3, where := -1, extra := Vector3.ZERO) -> v
 func flop_step(dt: float, wall: float) -> void:
 	age += dt; slam = 0.0; bang = 0.0
 	for i in x.size():
-		var u := (x[i] - px[i]) * (1.0 - .25 * dt); u.z *= 1.0 - 2.5 * dt; px[i] = x[i]; x[i] += u.limit_length(.2) + Vector3(0, -gravity * dt * dt, -x[i].z * 6.0 * dt * dt)
+		var u := (x[i] - px[i]) * (1.0 - .25 * dt); u.z *= 1.0 - 2.5 * dt; px[i] = x[i]; x[i] += u.limit_length(.2 + phys * .12) + Vector3(0, -gravity * (1.0 - .5 * phys) * dt * dt, -x[i].z * 6.0 * dt * dt)
 	var ch := (x[3] - x[0]).normalized(); var fw := ((x[4] - x[5]) + (x[1] - x[2])).cross(ch).normalized()
 	for it in 8:
 		for l in links:
@@ -406,12 +412,12 @@ func flop_step(dt: float, wall: float) -> void:
 				if it == 0:
 					var hit := (px[i].y - x[i].y) / dt; slam = maxf(slam, hit)
 					var grip := .035 if i < 6 else .06; px[i].x += (x[i].x - px[i].x) * grip; px[i].z += (x[i].z - px[i].z) * .1
-					px[i].y = rad[i] - (minf(hit, 11.0) * (.42 if i < 6 else .22) * dt if hit > 2.0 else 0.0) # big bodies bounce
+					px[i].y = rad[i] - (minf(hit, 11.0) * ((.42 if i < 6 else .22) + phys * .42) * dt if hit > 2.0 else 0.0) # big bodies bounce
 				x[i].y = rad[i]
 				if it > 0: px[i].y = minf(px[i].y, rad[i])
 			if absf(x[i].x) > wall:
 				var s := signf(x[i].x); var u := x[i].x - px[i].x; x[i].x = s * wall
-				if u * s > 0: bang = maxf(bang, absf(u) / dt); px[i].x = x[i].x + u * .55
+				if u * s > 0: bang = maxf(bang, absf(u) / dt); px[i].x = x[i].x + u * (.55 + phys * .50)
 		for i in pins: x[i] = x[i].lerp(pins[i], .75)
 	for i in x.size(): # nobody leaves the arena
 		if absf(x[i].z) > 1.3: x[i].z = signf(x[i].z) * 1.3; px[i].z = x[i].z

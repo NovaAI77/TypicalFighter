@@ -1,3 +1,4 @@
+import os
 # Every sound in the game that isn't a voice, made from nothing: python3 tools/sounds.py   (writes snd/*.ogg and snd/music.ogg)
 import numpy as np, subprocess, os, sys
 from scipy.signal import butter, sosfilt, sosfiltfilt, fftconvolve, lfilter
@@ -24,7 +25,9 @@ def room(x,wet=.18,size=.35,hi=5200): # a low concrete basement
 def ring(s,fs,ds,amps): t=T(s); return sum(a*np.sin(2*np.pi*f*t+i)*np.exp(-t/d) for i,(f,d,a) in enumerate(zip(fs,ds,amps)))
 def vary(s,rate,amt): # slow random wobble
     n=max(2,int(s*rate)+2); return np.interp(np.linspace(0,n-1,int(s*SR)),np.arange(n),R.standard_normal(n))*amt
+TAKEN=set(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'eleven.txt')).read().split())
 def save(name,x,peak=.89,q=5,fade=.012):
+    if name in TAKEN: return # an ElevenLabs take lives here (tools/eleven.py)
     x=np.asarray(x,float); 
     if x.ndim==1: x=x-x.mean()
     m=np.abs(x).max(); x=x/m*peak
@@ -53,7 +56,7 @@ def whoosh(s,lo,hi,peak=.5):
 for i in range(3): save('whoosh%d'%i,whoosh(.20+.03*i,420+60*i,1700+260*i),.6)
 for i in range(2): save('swing%d'%i,whoosh(.36+.05*i,190,900+140*i,.55),.75)
 save('jump',mix((whoosh(.24,300,1200,.4),1,0),(bp(no(.1),120,700)*env(.1,.002,.03),.7,0)),.5)
-for i in range(2): save('fall%d'%i,room(drive(swp(.6,120,38,16)*env(.6,.002,.11)*1.3+bp(no(.6),80,600)*env(.6,.002,.07)*1.6+bp(no(.6),900,3500)*env(.6,.004,.035)*.35,1.7),.22,.45))
+for i in range(2): save('fall%d'%i,room(drive(swp(.45,95,42,18)*env(.45,.004,.08)*1.1+bp(no(.45),60,420)*env(.45,.006,.06)*1.3,1.2),.14,.25),.6)
 save('land',room(swp(.25,120,52,26)*env(.25,.002,.05)+bp(no(.25),200,1400)*env(.25,.002,.025)*.9,.14),.6)
 def cloth(s): return bp(no(s),700,5200)*np.clip(vary(s,38,1),0,3)*env(s,.02,s*.4)
 save('grab',mix((cloth(.34),1,0),(bp(no(.2),150,800)*env(.2,.004,.05),1.2,.03)),.7)
@@ -97,7 +100,7 @@ def howl(s,top,seed=0):
     return voice(s,f,[(np.interp(x,[0,.2,.5,1],[420,620,480,360]),90,1.0),(np.interp(x,[0,.2,.5,1],[1100,1000,820,700]),130,.55),(2500,220,.12)],.07,.10)*e
 save('howl',room(howl(1.35,520),.45,1.4),.85); save('howl2',room(howl(1.7,455),.5,1.6),.8)
 def grunt(s,f0,f1,v=(620,1150),r=.25): x=T(s)/s; return voice(s,f0+(f1-f0)*x,[(v[0],110,1),(v[1],140,.6),(2600,240,.2)],.10,r)*np.minimum(1,x/.06)*np.maximum(0,1-x)**1.2
-for n,(a,b,v,k) in {'lo0':(135,92,(600,1050),.30),'lo1':(150,88,(520,900),.26),'lo2':(120,98,(680,1200),.32),'hi0':(270,185,(760,1450),.28),'hi1':(300,170,(620,1700),.30),'hi2':(245,200,(820,1350),.26),'pat0':(330,470,(700,1500),.34),'pat1':(420,300,(560,1900),.30)}.items(): save('oof_'+n,room(drive(grunt(k,a,b,v),1.6),.15),.62)
+# (hurt and landing voices now come from tools/voices.py)
 save('fur',mix((cloth(.5),1,0),(whoosh(.5,300,1500,.3),.8,0)),.5)
 def splat(s=.5): return mix((bp(no(s),200,1600)*env(s,.002,.05)*(1+vary(s,60,.8)),1,0),*[(swp(.09,R.uniform(500,1100),R.uniform(1200,2300),18)*env(.09,.004,.02),R.uniform(.15,.4),R.random()*.22) for _ in range(9)])
 save('splash',room(splat(),.15),.7)
@@ -167,4 +170,17 @@ if 'nomusic' not in sys.argv:
     lead=bp(drive(bp(lead,300,3800),4),300,4200); d=int(b*.75*SR); lead[d:]+=lead[:-d]*.35
     g0,g1=amp(Gt[0]),amp(Gt[1]); bs=drive(bp(Bs,45,900),5); nz=lambda x:x/np.abs(x).max()
     y=np.c_[nz(g0)*.42+nz(g1)*.10,nz(g1)*.42+nz(g0)*.10]+nz(bs)[:,None]*.34+Dr*.62+nz(lead)[:,None]*np.array([.12,.15]); y=np.tanh(y*1.25); y[:SR*2]+=y[N:N+SR*2]*np.linspace(1,0,SR*2)[:,None]; save('music',y[:N],.8,5,0)
+    # the same song on a toy: two squares, a triangle, some noise
+    C8=np.zeros(N+SR*2); sq=lambda f,s,d:np.where((np.cumsum(np.broadcast_to(f,int(s*SR)))/SR)%1<d,1.,-1.)*np.minimum(1,(s-T(s))/.006)
+    for bar in range(bars):
+        big=bar>=8; ro=[0,0,0,0,3,3,-2,-2][bar%8] if not big else [0,0,5,5,3,3,-2,2][bar%8]; o=bar*4
+        for at,ln,m_,k in ([(q[0],q[1],q[2],(q[3] if len(q)>3 else 0)) for q in riffA] if not big else [(i*.5,.5,1,[0,7,12,7,0,7,10,7][i]) for i in range(8)]): s_=ln*b*.92; e_=np.exp(-T(s_)/(.10 if m_ else .4)); put(C8,sq(st(ro+k)*2,s_,.25)*e_,(o+at)*b,.20); put(C8,(2*np.abs(2*((T(s_)*st(ro+(k if not big else 0)))%1)-1)-1)*np.minimum(1,(s_-T(s_))/.01),(o+at)*b,.42)
+        for i in range(16): # a quick arpeggio on top
+            if not big or bar%2: put(C8,sq(st(ro+[0,3,7,12,15,12,7,3][i%8])*4,b*.22,.5)*np.exp(-T(b*.22)/.05),(o+i*.25)*b,.085)
+        for k in(0,1.5,2.5) if not big else (0,1.5,2,3.5): put(C8,np.sign(swp(.12,210,50,30))*env(.12,.001,.05),(o+k)*b,.42)
+        for k in(1,3): put(C8,np.repeat(R.uniform(-1,1,int(.13*SR/6)+1),6)[:int(.13*SR)]*env(.13,.001,.045),(o+k)*b,.42)
+        for i in range(8): put(C8,np.repeat(R.uniform(-1,1,int(.03*SR/2)+1),2)[:int(.03*SR)]*env(.03,.001,.010),(o+i*.5)*b,.16)
+        if big:
+            for at,ln,k in [((0,1.5,12),(1.5,.5,15),(2,1,17),(3,1,15)),((0,2,19),(2,.5,17),(2.5,.5,15),(3,1,12))][bar%2]: s_=ln*b*.96; put(C8,sq(st(k+(3 if bar in(12,13) else -2 if bar==14 else 0))*4*(1+.008*np.sin(2*np.pi*6*T(s_))),s_,.5),(o+at)*b,.17)
+    save('music8',np.round(np.tanh(C8[:N]*.9)*24)/24,.72,5,0)
 for k,v in made.items(): print('%-12s %5.2fs  %6.1f dB'%(k,*v))

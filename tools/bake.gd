@@ -4,7 +4,7 @@ extends SceneTree
 ## godot --headless -s res://tools/bake.gd
 var TALL := 1.9
 func _initialize() -> void:
-	for w in ["redditmod", "blackbloc", "maga", "magawoman", "bluesky", "christian", "furry"]: if OS.get_cmdline_user_args().is_empty() or w in OS.get_cmdline_user_args(): bake(w)
+	for w in ["redditmod", "blackbloc", "maga", "magawoman", "bluesky", "christian", "furry", "mom"]: if OS.get_cmdline_user_args().is_empty() or w in OS.get_cmdline_user_args(): bake(w)
 	quit()
 func ramp(a: float, b: float, x: float) -> float: return smoothstep(a, b, x)
 func bake(w: String) -> void:
@@ -89,6 +89,10 @@ func bake(w: String) -> void:
 			var fy := z * TALL; var fh := h * TALL; var fx := x * TALL # metres
 			if fh < 1.0 and (fy < -.10 or fy < -.04 and fx < .10 and fh > .30 and fh < .93): tail[i] = true; o.a = ramp(-.08, -.46, fy)
 			o.b = ramp(.16, .34, fy) * ramp(.86, .98, fh) * ramp(1.42, 1.26, fh) * ramp(.30, .20, fx)
+		elif w == "mom": # 1.9 tall with the bun
+			o.g = ramp(.075, .125, z) * ramp(.60, .64, h) * ramp(.765, .71, h) * ramp(.17, .13, x) * .9
+			o.b = ramp(.075, .15, z) * ramp(.40, .46, h) * ramp(.62, .57, h) * ramp(.19, .14, x)
+			o.a = ramp(-.065, -.135, z) * ramp(.33, .38, h) * ramp(.54, .47, h) * ramp(.19, .15, x)
 		elif w == "christian":
 			o.b = ramp(.05, .105, z) * ramp(.505, .55, h) * ramp(.69, .63, h) * ramp(.16, .11, x) * .8 # the dad belly
 		elif w == "blackbloc":

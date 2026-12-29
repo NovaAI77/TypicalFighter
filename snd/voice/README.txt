@@ -1,2 +1,2 @@
-Drop voice files here. Name = the words on screen, lower case, _ for spaces, no punctuation (.mp3, .ogg or .wav):
-BAN HIM! -> ban_him.mp3      K.O.! -> k_o.mp3      YOU'RE -> youre
+Voices play when the same words show up on screen: BAN HIM! -> ban_him.ogg (.ogg .mp3 .wav)
+Pat screams and Mom: ElevenLabs. Everything else: Kokoro, free, made by tools/voices.py. Swap any file for your own.
