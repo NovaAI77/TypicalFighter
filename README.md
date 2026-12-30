@@ -1,5 +1,5 @@
 # TypicalFighter
-
+V1
 A social media parody fighting game made in Godot 4.6.
 
 **Fighters:** Reddit Mod, Pat, Big Beautiful Bill, Liberty Belle, Blue Skye, Christian Man, Furry Man
